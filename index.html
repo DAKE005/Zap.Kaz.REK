@@ -192,6 +192,9 @@
   <a href="wsp_images/Сунале.jpg" style="text-decoration:none"><div style="box-sizing: border-box; border-radius: 9px; position:absolute; left:5611px; top:2695px; width:45px; height:45px; background-color:rgba(169, 169, 188, 0.196078); border: 2px solid #595959; " id="button_5fdec02b"></div></a>
   <a href="wsp_images/Кара-Тюба.jpg" style="text-decoration:none"><div style="box-sizing: border-box; border-radius: 9px; position:absolute; left:5852px; top:2640px; width:48px; height:48px; background-color:rgba(169, 169, 188, 0.196078); border: 2px solid #595959; " id="button_36e1e858"></div></a>
   <a href="wsp_images/Лубенка.jpg" style="text-decoration:none"><div style="box-sizing: border-box; border-radius: 9px; position:absolute; left:589px; top:3694px; width:37px; height:34px; background-color:#BDBDBD; background: linear-gradient(to bottom, #F5F5F5, #BDBDBD); border: 1px solid #ACACAC; " id="button_6f510895"></div></a>
+  <a href="wsp_images/Пойма.jpg" style="text-decoration:none" title="Пойма">
+  <div id="button_poima" style="box-sizing:border-box; position:absolute; left:4340px; top:854px; width:37px; height:34px; background:transparent; border:2px solid rgba(89,89,89,0.35);"></div>
+</a>
 
 </div>
 </div>
@@ -362,6 +365,7 @@
     { name: "Сунале", left: 5611, top: 2695 },
     { name: "Кара-Тюба", left: 5852, top: 2640 },
     { name: "Лубенка", left: 589, top: 3694 },
+    { name: "Пойма", left: 4340, top: 854 },
   ];
 
   function searchSubstation() {
@@ -430,88 +434,31 @@
     applyTransform();
   }, { passive: false });
 
-  // Универсальная обработка мышь + палец через Pointer Events
-  const activePointers = new Map();
-  let pinchStartDist = null;
-  let pinchStartScale = 1;
-  let pinchStartMidX = 0;
-  let pinchStartMidY = 0;
-
-  function getPointersArray() {
-    return Array.from(activePointers.values());
-  }
-
-  function getDist(p1, p2) {
-    const dx = p1.x - p2.x;
-    const dy = p1.y - p2.y;
-    return Math.sqrt(dx * dx + dy * dy);
-  }
-
-  document.body.addEventListener('pointerdown', function(e) {
+  // Перетаскивание мышкой
+  document.body.addEventListener('mousedown', function(e) {
     if (e.target.closest('input, button, a')) return;
     e.preventDefault();
-    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    isDragging = true;
     dragMoved = false;
-
-    const pts = getPointersArray();
-    if (pts.length === 1) {
-      isDragging = true;
-      startX = e.clientX - translateX;
-      startY = e.clientY - translateY;
-      document.body.style.cursor = 'grabbing';
-    } else if (pts.length === 2) {
-      isDragging = false;
-      pinchStartDist = getDist(pts[0], pts[1]);
-      pinchStartScale = scale;
-      pinchStartMidX = (pts[0].x + pts[1].x) / 2;
-      pinchStartMidY = (pts[0].y + pts[1].y) / 2;
-    }
+    startX = e.clientX - translateX;
+    startY = e.clientY - translateY;
+    document.body.style.cursor = 'grabbing';
   });
 
-  document.body.addEventListener('pointermove', function(e) {
-    if (!activePointers.has(e.pointerId)) return;
-    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const pts = getPointersArray();
-
-    if (pts.length === 1 && isDragging) {
-      e.preventDefault();
-      dragMoved = true;
-      translateX = e.clientX - startX;
-      translateY = e.clientY - startY;
-      applyTransform();
-    } else if (pts.length === 2 && pinchStartDist) {
-      e.preventDefault();
-      const newDist = getDist(pts[0], pts[1]);
-      const newScale = Math.min(Math.max(pinchStartScale * (newDist / pinchStartDist), 0.1), 5);
-
-      const rect = wrapper.getBoundingClientRect();
-      const mouseX = pinchStartMidX - rect.left;
-      const mouseY = pinchStartMidY - rect.top;
-
-      translateX -= (mouseX / scale) * (newScale - scale);
-      translateY -= (mouseY / scale) * (newScale - scale);
-
-      scale = newScale;
-      applyTransform();
-    }
+  window.addEventListener('mousemove', function(e) {
+    if (!isDragging) return;
+    dragMoved = true;
+    translateX = e.clientX - startX;
+    translateY = e.clientY - startY;
+    applyTransform();
   });
 
-  function endPointer(e) {
-    activePointers.delete(e.pointerId);
-    const pts = getPointersArray();
-    if (pts.length === 0) {
-      isDragging = false;
-      pinchStartDist = null;
-      document.body.style.cursor = 'grab';
-    } else if (pts.length === 1) {
-      pinchStartDist = null;
-      isDragging = true;
-      startX = pts[0].x - translateX;
-      startY = pts[0].y - translateY;
-    }
+  function stopDragging() {
+    isDragging = false;
+    document.body.style.cursor = 'grab';
   }
-  document.body.addEventListener('pointerup', endPointer);
-  document.body.addEventListener('pointercancel', endPointer);
+  window.addEventListener('mouseup', stopDragging);
+  window.addEventListener('blur', stopDragging);
 
   document.body.addEventListener('click', function(e) {
     if (e.target.closest('input, button, a')) return;
@@ -520,6 +467,63 @@
       e.stopPropagation();
     }
   }, true);
+
+  // Перетаскивание и зум пальцем (планшет/телефон) — проверенный рабочий вариант
+  let touchStartX, touchStartY;
+  let pinchStartDist = null;
+  let pinchStartScale = 1;
+
+  function getTouchDist(touches) {
+    const dx = touches[0].clientX - touches[1].clientX;
+    const dy = touches[0].clientY - touches[1].clientY;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  function resetTouchBaseline(e) {
+    if (e.touches.length === 1) {
+      touchStartX = e.touches[0].clientX - translateX;
+      touchStartY = e.touches[0].clientY - translateY;
+      pinchStartDist = null;
+    } else if (e.touches.length === 2) {
+      pinchStartDist = getTouchDist(e.touches);
+      pinchStartScale = scale;
+    }
+  }
+
+  document.body.addEventListener('touchstart', function(e) {
+    if (e.target.closest('input, button, a')) return;
+    resetTouchBaseline(e);
+  });
+
+  document.body.addEventListener('touchend', function(e) {
+    resetTouchBaseline(e);
+  });
+
+  document.body.addEventListener('touchmove', function(e) {
+    if (e.touches.length === 1) {
+      e.preventDefault();
+      translateX = e.touches[0].clientX - touchStartX;
+      translateY = e.touches[0].clientY - touchStartY;
+      applyTransform();
+    } else if (e.touches.length === 2 && pinchStartDist) {
+      e.preventDefault();
+      const newDist = getTouchDist(e.touches);
+      const newScale = Math.min(Math.max(pinchStartScale * (newDist / pinchStartDist), 0.1), 5);
+
+      const rect = wrapper.getBoundingClientRect();
+      const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      const mouseX = midX - rect.left;
+      const mouseY = midY - rect.top;
+
+      translateX -= (mouseX / scale) * (newScale - scale);
+      translateY -= (mouseY / scale) * (newScale - scale);
+
+      scale = newScale;
+      applyTransform();
+    }
+  }, { passive: false });
+
 
   window.addEventListener('load', function() { fitToScreen(); renderRecent(); });
   let lastWidth = window.innerWidth;
@@ -533,64 +537,6 @@
   window.addEventListener('pageshow', function(e) {
     fitToScreen();
   });
-
-  // Запасной вариант для старых устройств без нормальной поддержки Pointer Events
-  if (!window.PointerEvent) {
-    let touchStartX, touchStartY;
-    let pinchStartDistFallback = null;
-    let pinchStartScaleFallback = 1;
-
-    function getTouchDistFallback(touches) {
-      const dx = touches[0].clientX - touches[1].clientX;
-      const dy = touches[0].clientY - touches[1].clientY;
-      return Math.sqrt(dx * dx + dy * dy);
-    }
-
-    function resetTouchBaselineFallback(e) {
-      if (e.touches.length === 1) {
-        touchStartX = e.touches[0].clientX - translateX;
-        touchStartY = e.touches[0].clientY - translateY;
-        pinchStartDistFallback = null;
-      } else if (e.touches.length === 2) {
-        pinchStartDistFallback = getTouchDistFallback(e.touches);
-        pinchStartScaleFallback = scale;
-      }
-    }
-
-    document.body.addEventListener('touchstart', function(e) {
-      if (e.target.closest('input, button, a')) return;
-      resetTouchBaselineFallback(e);
-    });
-
-    document.body.addEventListener('touchend', function(e) {
-      resetTouchBaselineFallback(e);
-    });
-
-    document.body.addEventListener('touchmove', function(e) {
-      if (e.touches.length === 1) {
-        e.preventDefault();
-        translateX = e.touches[0].clientX - touchStartX;
-        translateY = e.touches[0].clientY - touchStartY;
-        applyTransform();
-      } else if (e.touches.length === 2 && pinchStartDistFallback) {
-        e.preventDefault();
-        const newDist = getTouchDistFallback(e.touches);
-        const newScale = Math.min(Math.max(pinchStartScaleFallback * (newDist / pinchStartDistFallback), 0.1), 5);
-
-        const rect = wrapper.getBoundingClientRect();
-        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-        const mouseX = midX - rect.left;
-        const mouseY = midY - rect.top;
-
-        translateX -= (mouseX / scale) * (newScale - scale);
-        translateY -= (mouseY / scale) * (newScale - scale);
-
-        scale = newScale;
-        applyTransform();
-      }
-    }, { passive: false });
-  }
 </script>
 </body>
 </html>
